@@ -7,7 +7,8 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
 const TAU = Math.PI * 2;
 const canvas = document.getElementById("scene");
 const small = window.matchMedia("(max-width: 760px)").matches;
-const N = small ? 16000 : 30000;
+const N = small ? 30000 : 64000;   // how many particles (more = denser)
+const TRAIL = 14;                     // how many points the mouse's wake remembers
 
 /* ---------------- random + noise ---------------- */
 function rng(seed) {
@@ -191,7 +192,7 @@ const SHAPES = {
   }
 };
 
-export const LABELS = {
+const LABELS = {
   rock: "Ice cluster", knot: "Torus knot", drone: "Quadcopter", lattice: "Lattice",
   helix: "Double helix", medal: "Medal", ball: "Match ball", wheel: "Wheel", beacon: "Beacon"
 };
@@ -229,42 +230,72 @@ function start() {
 
   const uniforms = {
     uMix: { value: 0 }, uBlast: { value: 2.6 }, uTime: { value: 0 }, uIntro: { value: 1 },
-    uSize: { value: small ? 2.6 : 2.3 }, uPx: { value: dpr },
-    uMouse: { value: new THREE.Vector3(99, 99, 0) }, uMouseOn: { value: 0 },
+    uSize: { value: small ? 2.1 : 1.85 }, uPx: { value: dpr },
+    uTrail: { value: Array.from({ length: TRAIL }, () => new THREE.Vector2(9, 9)) },
+    uTrailS: { value: new Array(TRAIL).fill(0) },
+    uAspect: { value: 1 }, uSplit: { value: 1 },
     uC1: { value: new THREE.Color("#dbe3ea") }, uC2: { value: new THREE.Color("#8fd0ff") }, uHot: { value: 0 }
   };
   const mat = new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`
+      #define TRAIL ${TRAIL}
       attribute vec3 aB; attribute vec4 aR;
-      uniform float uMix, uBlast, uTime, uIntro, uSize, uPx, uMouseOn, uHot;
-      uniform vec3 uMouse;
-      varying float vA; varying float vSeed;
+      uniform float uMix, uBlast, uTime, uIntro, uSize, uPx, uHot, uAspect, uSplit;
+      uniform vec2 uTrail[TRAIL];
+      uniform float uTrailS[TRAIL];
+      varying float vA; varying float vSeed; varying float vCut;
       void main() {
-        float sm = smoothstep(0.0, 1.0, clamp((uMix - aR.w * 0.3) / 0.7, 0.0, 1.0));
+        // morph from shape A to shape B, each particle leaving at a slightly different time
+        float sm = clamp((uMix - aR.w * 0.35) / 0.65, 0.0, 1.0);
+        sm = sm * sm * sm * (sm * (sm * 6.0 - 15.0) + 10.0);
         vec3 p = mix(position, aB, sm);
-        float b = sin(3.14159265 * uMix) * uBlast + uIntro * 6.0 + uHot * 1.4;
+        float blast = sin(3.14159265 * uMix);
+        float b = blast * blast * uBlast + uIntro * 6.0 + uHot * 1.4;
         vec3 sw = vec3(sin(uTime * 0.7 + aR.w * 20.0 + p.y), cos(uTime * 0.6 + aR.w * 13.0 + p.z), sin(uTime * 0.5 + aR.w * 7.0 + p.x));
         p += aR.xyz * b * (0.9 + aR.w * 2.6) + sw * b * 0.3;
         p += 0.018 * vec3(sin(uTime * 1.3 + aR.w * 40.0), cos(uTime * 1.1 + aR.w * 30.0), sin(uTime * 0.9 + aR.w * 50.0));
-        vec4 wp = modelMatrix * vec4(p, 1.0);
-        vec3 d = wp.xyz - uMouse; float dl = length(d);
-        wp.xyz += normalize(d + 1e-4) * uMouseOn * smoothstep(1.4, 0.0, dl) * 0.7;
-        vec4 mv = viewMatrix * wp;
+        vec4 mv = viewMatrix * modelMatrix * vec4(p, 1.0);
+
+        // the mouse splits the particles: push them sideways away from its path on screen
+        vec4 cp = projectionMatrix * mv;
+        vec2 ndc = cp.xy / cp.w;
+        vec2 asp = vec2(uAspect, 1.0);
+        vec2 push = vec2(0.0);
+        float best = 0.0;
+        for (int k = 1; k < TRAIL; k++) {
+          // distance to the line between two neighbouring trail points, so the cut is one clean channel
+          vec2 a = uTrail[k - 1] * asp, b = uTrail[k] * asp, q = ndc * asp;
+          vec2 ab = b - a;
+          float h = clamp(dot(q - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+          vec2 dd = q - (a + ab * h);
+          float s = mix(uTrailS[k - 1], uTrailS[k], h);
+          float f = s * smoothstep(0.25, 0.0, length(dd));
+          f *= f * (3.0 - 2.0 * f);
+          push += normalize(dd + vec2(1e-5)) * f;
+          best = max(best, f);
+        }
+        float pl = length(push);
+        if (pl > 1.0) push /= pl;
+        pl = max(best, min(pl, 1.0));
+        mv.xy += push * (0.7 + aR.w * 0.9) * (-mv.z) * 0.14 * uSplit;
+        mv.z += pl * (aR.w - 0.5) * 1.2 * uSplit;
+
         gl_Position = projectionMatrix * mv;
         gl_PointSize = uSize * uPx * (0.55 + aR.w * 0.9) * (10.0 / -mv.z);
         vA = 0.3 + 0.7 * clamp(1.0 - (-mv.z - 7.5) / 6.0, 0.0, 1.0);
         vSeed = aR.w;
+        vCut = pl * uSplit;
       }`,
     fragmentShader: /* glsl */`
       uniform vec3 uC1, uC2; uniform float uHot;
-      varying float vA; varying float vSeed;
+      varying float vA; varying float vSeed; varying float vCut;
       void main() {
         float d = length(gl_PointCoord - 0.5);
         if (d > 0.5) discard;
         float a = smoothstep(0.5, 0.0, d); a *= a;
-        vec3 c = mix(uC1, uC2, step(0.93 - uHot * 0.5, vSeed));
-        gl_FragColor = vec4(c, a * vA * 0.85);
+        vec3 c = mix(uC1, uC2, max(step(0.93 - uHot * 0.5, vSeed), vCut * 0.8));
+        gl_FragColor = vec4(c, a * vA * (0.72 + vCut * 0.4));
       }`
   });
   const points = new THREE.Points(geo, mat);
@@ -327,67 +358,114 @@ function start() {
     pair = [a, b];
   }
 
-  const mouse = new THREE.Vector2(0, 0), mouseT = new THREE.Vector2(0, 0);
-  let mouseActive = 0;
+  // build every section's shape ahead of time, one per idle moment, so nothing stutters mid-scroll
+  (function prebuild() {
+    const queue = [...new Set(shapesFor())].filter((n) => !cache[n]);
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 60));
+    const next = () => { const n = queue.shift(); if (!n) return; shape(n); idle(next); };
+    idle(next);
+  })();
+
+  const pts = document.getElementById("hud-pts");
+  if (pts) pts.textContent = N.toLocaleString("en-US");
+
+  /* ---------------- mouse wake ---------------- */
+  // trail[0] follows the pointer; the rest are points it left behind, fading out
+  const trail = Array.from({ length: TRAIL }, () => ({ x: 9, y: 9, s: 0 }));
+  const ptr = { x: 9, y: 9, on: false, lastX: 9, lastY: 9 };
+  let headS = 0, sampleT = 0;
+  const toNdc = (e) => [(e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1];
   window.addEventListener("pointermove", (e) => {
-    mouseT.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-    if (e.pointerType === "mouse") mouseActive = 1;
+    [ptr.x, ptr.y] = toNdc(e);
+    if (!ptr.on) { ptr.lastX = ptr.x; ptr.lastY = ptr.y; }
+    ptr.on = true;
   }, { passive: true });
-  document.addEventListener("pointerleave", () => { mouseActive = 0; });
-  const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hit = new THREE.Vector3();
+  window.addEventListener("pointerdown", (e) => { [ptr.x, ptr.y] = toNdc(e); ptr.lastX = ptr.x; ptr.lastY = ptr.y; ptr.on = true; }, { passive: true });
+  document.addEventListener("pointerleave", () => { ptr.on = false; });
+  window.addEventListener("blur", () => { ptr.on = false; });
+
+  function updateTrail(dt, enabled) {
+    const fade = Math.exp(-dt / 0.42);
+    for (let k = 1; k < TRAIL; k++) trail[k].s *= fade;
+    // how fast the pointer moved since the last sample, in screen heights per second
+    const dx = (ptr.x - ptr.lastX) * uniforms.uAspect.value, dy = ptr.y - ptr.lastY;
+    const dist = Math.hypot(dx, dy);
+    sampleT += dt;
+    if (ptr.on && enabled && dist > 0.012 && sampleT > 0.016) {
+      const speed = dist / sampleT;
+      for (let k = TRAIL - 1; k > 1; k--) Object.assign(trail[k], trail[k - 1]);
+      trail[1].x = ptr.x; trail[1].y = ptr.y; trail[1].s = Math.min(1, 0.45 + speed * 0.12);
+      ptr.lastX = ptr.x; ptr.lastY = ptr.y; sampleT = 0;
+    }
+    headS += ((ptr.on && enabled ? 0.85 : 0) - headS) * (1 - Math.exp(-dt * 10));
+    trail[0].x = ptr.x; trail[0].y = ptr.y; trail[0].s = headS;
+    for (let k = 0; k < TRAIL; k++) { uniforms.uTrail.value[k].set(trail[k].x, trail[k].y); uniforms.uTrailS.value[k] = trail[k].s; }
+  }
 
   function resize() {
     const w = innerWidth, h = innerHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
+    uniforms.uAspect.value = w / h;
     camera.position.z = w / h < 0.8 ? 13.5 : w / h < 1.2 ? 11.5 : 10;
     camera.updateProjectionMatrix();
   }
   resize();
   window.addEventListener("resize", resize);
 
+  /* ---------------- animation loop ---------------- */
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let offX = 0, rotScroll = 0, last = performance.now(), t0 = last, running = true, visible = true;
+  const ease = (rate, dt) => 1 - Math.exp(-rate * dt);   // smooth, frame-rate independent follow
+  let phase = 0, progress = 0, offX = 0, last = performance.now(), t0 = last, running = true, visible = true;
+  const look = new THREE.Vector2(0, 0);
   document.addEventListener("visibilitychange", () => { visible = !document.hidden; if (visible) { last = performance.now(); requestAnimationFrame(frame); } });
 
   function frame(now) {
     if (!visible) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    const st = window.SITE_SCENE || { i: 0, m: 0, sideA: 0, sideB: 0, progress: 0 };
+    const st = window.SITE_SCENE || { i: 0, m: 0, progress: 0, sides: [0] };
     const paused = document.documentElement.classList.contains("still") || reduce;
     if (!paused) uniforms.uTime.value += dt;
 
-    setPair(st.i);
-    uniforms.uMix.value = st.m;
-    uniforms.uBlast.value = paused ? 0.4 : 2.6;
-    const intro = Math.max(0, 1 - (now - t0) / 1800);
-    uniforms.uIntro.value = paused ? 0 : intro * intro * intro;
-    uniforms.uHot.value += ((document.documentElement.classList.contains("overdrive") ? 1 : 0) - uniforms.uHot.value) * 0.05;
+    // follow the scroll position smoothly instead of jumping with each wheel tick
+    const target = (st.i || 0) + (st.m || 0);
+    phase += (target - phase) * (paused ? 1 : ease(4.5, dt));
+    if (Math.abs(target - phase) < 0.0005) phase = target;
+    progress += ((st.progress || 0) - progress) * (paused ? 1 : ease(3.5, dt));
+    const i = Math.floor(phase + 1e-6), m = phase - i;
 
-    // the object moves to the side opposite the text panel
-    const side = small ? 0 : st.sideA + (st.sideB - st.sideA) * st.m;
-    offX += (side * 2.35 - offX) * 0.08;
+    setPair(i);
+    uniforms.uMix.value = m;
+    uniforms.uBlast.value = paused ? 0.4 : 2.6;
+    const intro = Math.max(0, 1 - (now - t0) / 2000);
+    uniforms.uIntro.value = paused ? 0 : intro * intro * intro;
+    uniforms.uHot.value += ((document.documentElement.classList.contains("overdrive") ? 1 : 0) - uniforms.uHot.value) * ease(3, dt);
+
+    // the object glides to the side opposite the text panel
+    const sides = st.sides || [0];
+    const sA = sides[Math.min(i, sides.length - 1)] || 0, sB = sides[Math.min(i + 1, sides.length - 1)] || 0;
+    const sm = m * m * (3 - 2 * m);
+    const side = small ? 0 : sA + (sB - sA) * sm;
+    offX += (side * 2.35 - offX) * ease(3.2, dt);
     obj.position.x = offX;
     plat.position.x = offX;
 
-    rotScroll += ((st.progress || 0) * TAU * 1.5 - rotScroll) * 0.06;
-    mouse.lerp(mouseT, 0.06);
-    obj.rotation.y = (paused ? 0 : uniforms.uTime.value * 0.12) + rotScroll + mouse.x * 0.25;
-    obj.rotation.x = 0.12 - mouse.y * 0.15;
-    plat.rotation.y = (paused ? 0 : uniforms.uTime.value * 0.05);
+    look.lerp(new THREE.Vector2(ptr.on ? ptr.x : 0, ptr.on ? ptr.y : 0), ease(2.5, dt));
+    obj.rotation.y = (paused ? 0 : uniforms.uTime.value * 0.12) + progress * TAU * 1.5 + look.x * 0.25;
+    obj.rotation.x = 0.12 - look.y * 0.15;
+    plat.rotation.y = paused ? 0 : uniforms.uTime.value * 0.05;
     arcs.rotation.y = -(paused ? 0 : uniforms.uTime.value * 0.22);
-    camera.position.x = mouse.x * 0.35; camera.position.y = 0.35 + mouse.y * 0.2;
+    camera.position.x = look.x * 0.35; camera.position.y = 0.35 + look.y * 0.2;
     camera.lookAt(offX * 0.35, -0.15, 0);
-    dust.position.y = ((st.progress || 0) * 6) % 18 - 0.0;
+    dust.position.y = progress * 6;
 
-    ray.setFromCamera(mouseT, camera);
-    if (ray.ray.intersectPlane(plane, hit)) uniforms.uMouse.value.copy(hit);
-    uniforms.uMouseOn.value += ((mouseActive && !paused ? 1 : 0) - uniforms.uMouseOn.value) * 0.08;
+    updateTrail(dt, !paused);
+    uniforms.uSplit.value = 1;
 
     renderer.render(scene, camera);
     if (running) requestAnimationFrame(frame);
   }
-  window.__scene = { renderer, scene, camera, uniforms, frame, stop() { running = false; } };
+  window.__scene = { renderer, scene, camera, uniforms, frame, trail, ptr, stop() { running = false; } };
   document.documentElement.classList.add("scene-on");
   requestAnimationFrame(frame);
 }

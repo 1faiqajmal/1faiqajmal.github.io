@@ -275,6 +275,7 @@
     ];
     body.append(...parts.filter(Boolean));
     lastOpener = document.activeElement;
+    if (lenis) lenis.stop();
     if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
     body.scrollTop = 0;
     scramble($("#sheet-title"));
@@ -287,7 +288,10 @@
     const dlg = $("#sheet");
     $("#sheet-close").addEventListener("click", closeSheet);
     dlg.addEventListener("click", (e) => { if (e.target === dlg) closeSheet(); });
-    dlg.addEventListener("close", () => { if (lastOpener && lastOpener.focus) lastOpener.focus(); });
+    dlg.addEventListener("close", () => {
+      if (lenis) lenis.start();
+      if (lastOpener && lastOpener.focus) lastOpener.focus({ preventScroll: true });
+    });
   }
 
   /* ---------------- footer ---------------- */
@@ -384,11 +388,23 @@
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { measure(); onScroll(); });
   }
 
+  /* ---------------- smooth scrolling (Lenis) ---------------- */
+  let lenis = null;
+  function smoothScroll(on) {
+    if (on && !lenis && window.Lenis && !reduce) {
+      lenis = new window.Lenis({
+        lerp: 0.085, wheelMultiplier: 0.9, anchors: true, autoRaf: true,
+        prevent: (node) => !!(node.closest && (node.closest("dialog") || node.closest(".pill")))
+      });
+    } else if (!on && lenis) { lenis.destroy(); lenis = null; }
+  }
+
   /* ---------------- motion switch ---------------- */
   function initMotion() {
     const btn = $("#motion-btn");
     const saved = store.get("motion");
     const set = (still, announce) => {
+      smoothScroll(!still);
       root.classList.toggle("still", still);
       btn.setAttribute("aria-pressed", String(still));
       btn.querySelector("b").textContent = still ? "Off" : "On";
