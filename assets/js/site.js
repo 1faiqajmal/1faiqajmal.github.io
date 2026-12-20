@@ -61,7 +61,8 @@
     const name = txt(S.name) || "Your Name";
     document.title = name;
     $("#brand-name").textContent = name;
-    $("#loader-name").textContent = name;
+    const loaderName = $("#loader-name");
+    if (loaderName) loaderName.textContent = name;
     $("#brand-mark").textContent = txt(S.initials) || name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
     $("#hero-roles").textContent = (S.roles || []).join("  /  ");
     const h1 = $("#hero-name");
@@ -437,9 +438,8 @@
   }
 
   function start() {
-    runLoader();
     initMotion();
-    if (!S) { showError(); window.dispatchEvent(new Event("site:ready")); return; }
+    if (!S) { runLoader(); showError(); window.dispatchEvent(new Event("site:ready")); return; }
     try {
       renderHero();
       renderSections();
@@ -452,6 +452,7 @@
       console.error(err);
       showError();
     }
+    runLoader();
     window.dispatchEvent(new Event("site:ready"));
     // jump to a section if the link had one (#projects etc.)
     if (location.hash && location.hash.length > 1) {
