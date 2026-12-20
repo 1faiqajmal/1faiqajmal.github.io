@@ -24,19 +24,15 @@ var SITE = {
   // for example "assets/img/me.jpg". Leave "" to show your initials.
   photo: "",
 
-  // Default board color: "blue", "green", "black", "purple" or "red".
-  // Visitors can switch it with the dots at the top of the page.
-  boardColor: "blue",
+  updated: "December 2026",
 
-  // The letter on the gold menu tabs and the section tags (F1, F2, F3...).
-  connectorLetter: "F",
-
-  updated: "October 2026",
-
-  // Section titles, the words on the gold menu, and the line under each title.
+  // Section titles, the words on the bottom menu, and the line under each title.
+  // Each section gets its own 3D shape: About = torus knot, Projects = drone,
+  // Work = lattice, Leadership = helix, Awards = medal, Sports = ball,
+  // Interests = wheel, Contact = beacon.
   sections: {
     about:      { menu: "About",      title: "About me",               lede: "" },
-    projects:   { menu: "Projects",   title: "Projects",               lede: "Things I've built and things I'm building now. Open a datasheet for the details." },
+    projects:   { menu: "Projects",   title: "Projects",               lede: "Things I've built and things I'm building now. Click one for the details." },
     work:       { menu: "Work",       title: "Work experience",        lede: "" },
     leadership: { menu: "Leadership", title: "Leadership & community", lede: "Programs I'm part of, clubs I help run and teams I coach." },
     awards:     { menu: "Awards",     title: "Awards & learning",      lede: "" },
@@ -72,7 +68,7 @@ var SITE = {
 
   /* ---------------- PROJECTS ----------------
      status: "progress" (amber light), "done" or "ongoing" (green light)
-     details: the bullet points inside the datasheet pop-up
+     details: the bullet points inside the pop-up when you click a project
      award:   leave "" if none
      link:    a web address for a "Visit" button, or "" for none   */
   projects: [

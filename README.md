@@ -1,10 +1,10 @@
 # Faiq Ajmal · personal website
 
-A circuit-board themed personal site: projects, work, leadership, awards and sports, with a gold edge-connector menu, a board-color switcher and a datasheet pop-up for every project.
+A dark, Igloo-style personal site: a 3D particle object sits on a glowing platform behind the page, and it blows apart and reforms into a new shape for every section as you scroll (a drone for Projects, a wheel for Interests, and so on). Projects, work, leadership, awards and sports, with a pop-up for every project and a Motion on/off switch.
 
 ## Open it on your computer
 
-Double-click `index.html`. It opens in your browser with no installs. (Online it also loads the site's fonts from Google Fonts; offline it uses your computer's fonts.)
+Double-click `index.html`. It opens in your browser with no installs. The 3D object loads Three.js from the internet, so it only shows when you're online; offline you still get all the text.
 
 ## Edit it
 
@@ -21,7 +21,6 @@ Almost everything you'll want to change is in **one file: `assets/js/content.js`
 | Awards, sports | `awards`, `sports` |
 | Email, GitHub, LinkedIn | `contact` (empty ones stay hidden) |
 | Menu words and section titles | `sections` |
-| Default board color | `boardColor` |
 
 Rules that keep it working:
 
@@ -31,11 +30,13 @@ Rules that keep it working:
 
 ### Add your photo
 
-Save a photo as `me.jpg` in `assets/img/`, then set `photo: "assets/img/me.jpg"` in `content.js`. Until then the camera module shows your initials.
+Save a photo as `me.jpg` in `assets/img/`, then set `photo: "assets/img/me.jpg"` in `content.js`. It shows in black and white next to your intro. Leave it `""` to hide it.
 
 ### Change colors or fonts
 
-They're the tokens at the top of `assets/css/style.css`. The five board colors are the `[data-mask]` lines right under them.
+They're the tokens at the top of `assets/css/style.css`. The particle colors are `uC1` (main) and `uC2` (the blue sparkles) in `assets/js/scene.js`.
+
+Secret: type ↑ ↑ ↓ ↓ ← → ← → B A on the page.
 
 ## Files
 
@@ -43,6 +44,7 @@ They're the tokens at the top of `assets/css/style.css`. The five board colors a
 index.html              page skeleton (no need to edit)
 assets/js/content.js    ALL your text  ← edit this
 assets/js/site.js       builds the page from content.js
+assets/js/scene.js      the 3D particle object
 assets/css/style.css    colors, fonts, layout
 assets/img/             your photos
 ```
