@@ -369,8 +369,6 @@ main { position: relative; z-index: 2; }
 
 /* ---------- motion off ---------- */
 .still *, .still *::before, .still *::after { animation: none !important; }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
-  .panel { opacity: 1; transform: none; }
-  .wordmark .ch { transform: none; }
-}
+.still *, .still *::before, .still *::after { transition-duration: .01ms !important; transition-delay: 0s !important; }
+.still .panel { opacity: 1; transform: none; }
+.still .wordmark .ch { transform: none; }

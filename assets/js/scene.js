@@ -414,7 +414,6 @@ function start() {
   window.addEventListener("resize", resize);
 
   /* ---------------- animation loop ---------------- */
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const ease = (rate, dt) => 1 - Math.exp(-rate * dt);   // smooth, frame-rate independent follow
   let phase = 0, progress = 0, offX = 0, last = performance.now(), t0 = last, running = true, visible = true;
   const look = new THREE.Vector2(0, 0);
@@ -424,7 +423,8 @@ function start() {
     if (!visible) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const st = window.SITE_SCENE || { i: 0, m: 0, progress: 0, sides: [0] };
-    const paused = document.documentElement.classList.contains("still") || reduce;
+    // the Motion button decides (it starts off if the computer asks for less motion)
+    const paused = document.documentElement.classList.contains("still");
     if (!paused) uniforms.uTime.value += dt;
 
     // follow the scroll position smoothly instead of jumping with each wheel tick

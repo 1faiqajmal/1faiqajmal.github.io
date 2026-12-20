@@ -306,7 +306,7 @@
   function scramble(node) {
     if (!node) return;
     const final = node.getAttribute("data-text") || node.textContent;
-    if (reduce || root.classList.contains("still")) { node.textContent = final; return; }
+    if (root.classList.contains("still")) { node.textContent = final; return; }
     const dur = 650, t0 = performance.now();
     (function step(now) {
       const k = Math.min(1, (now - t0) / dur);
@@ -373,7 +373,7 @@
         if (on) {
           a.setAttribute("aria-current", "true");
           const pill = $("#pill");
-          if (pill.scrollWidth > pill.clientWidth) pill.scrollTo({ left: a.offsetLeft - pill.clientWidth / 2 + a.offsetWidth / 2, behavior: reduce ? "auto" : "smooth" });
+          if (pill.scrollWidth > pill.clientWidth) pill.scrollTo({ left: a.offsetLeft - pill.clientWidth / 2 + a.offsetWidth / 2, behavior: root.classList.contains("still") ? "auto" : "smooth" });
         } else a.removeAttribute("aria-current");
       });
       root.classList.toggle("at-top", active === 0);
@@ -391,7 +391,7 @@
   /* ---------------- smooth scrolling (Lenis) ---------------- */
   let lenis = null;
   function smoothScroll(on) {
-    if (on && !lenis && window.Lenis && !reduce) {
+    if (on && !lenis && window.Lenis) {
       lenis = new window.Lenis({
         lerp: 0.085, wheelMultiplier: 0.9, anchors: true, autoRaf: true,
         prevent: (node) => !!(node.closest && (node.closest("dialog") || node.closest(".pill")))
@@ -418,7 +418,7 @@
   function runLoader() {
     const box = $("#loader");
     if (!box) return;
-    if (reduce) { box.remove(); root.classList.add("loaded"); return; }
+    if (root.classList.contains("still")) { box.remove(); root.classList.add("loaded"); return; }
     const t0 = performance.now(), dur = 1100;
     (function step(now) {
       const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
